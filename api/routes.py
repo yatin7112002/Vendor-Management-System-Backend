@@ -484,6 +484,42 @@ def get_connection():
         "Trusted_Connection=yes;"
     )
     return conn
+@api_bp.route('/product-details', methods = ['GET'])
+def get_product_details_by_product_id():
+    product_id = request.args.get("productId")
+
+    if not product_id:
+        return jsonify({'error': 'Product ID is required.'}), 400
+
+    try:
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            SELECT ProductName, Department,
+                    Category, SubCategory,
+                       ProductTypeName, IsActive
+            FROM [RApolloDWH].[dbo].[ERP_Product]
+            WHERE ProductCode = ?
+        """, (product_id,))
+        row = cursor.fetchone()
+
+        if row:
+            data = {
+                'ProductName': row[0],
+                'Department': row[1],
+                'Category': row[2],
+                'SubCategory': row[3],
+                'ProductTypeName': row[4],
+                'IsActive': row[5]
+            }
+            return jsonify(data), 200
+        else:
+            return jsonify({'error': 'Product not found.'}), 404
+
+    except Exception as e:
+        print("The exception while getting product details by product id is:", str(e))
+        return jsonify({'error': str(e)}), 500
 
 @api_bp.route('/vendors', methods = ['GET'])
 def get_data_by_product_id():
@@ -564,8 +600,8 @@ def get_vendor_codes_by_product_id_ship_code():
     product_id = request.args.get("productId")
     ship_code = request.args.get("shipCode")
 
-    if not product_id or ship_code:
-        return jsonify({'error': 'Product Id and Ship Codes are required parameters.'}), 400
+    if not product_id or not ship_code:
+        return jsonify({'error': 'Product Id and Ship Code are required parameters.'}), 400
 
     try:
         conn = get_connection()
@@ -573,7 +609,7 @@ def get_vendor_codes_by_product_id_ship_code():
 
         cursor.execute("""
             SELECT DISTINCT	
-            [ShipCode]   
+            [VendorCode]   
             FROM [RApolloDWH].[dbo].[IC_PurchaseOrder]
             WHERE ProductCode = ?
             AND ShipCode = ?
@@ -587,5 +623,3 @@ def get_vendor_codes_by_product_id_ship_code():
     except Exception as e:
         print("The exception while getting vendor codes is: ", str(e))
         return jsonify({'error': str(e)}), 500
-
-

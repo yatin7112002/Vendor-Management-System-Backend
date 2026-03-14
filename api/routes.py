@@ -511,7 +511,7 @@ def get_product_details_by_product_id():
                 'Category': row[2],
                 'SubCategory': row[3],
                 'ProductTypeName': row[4],
-                'IsActive': row[5]
+                'Status': row[5]
             }
             return jsonify(data), 200
         else:

@@ -623,3 +623,86 @@ def get_vendor_codes_by_product_id_ship_code():
     except Exception as e:
         print("The exception while getting vendor codes is: ", str(e))
         return jsonify({'error': str(e)}), 500
+
+@api_bp.route('/add-comment-data', methods = ['POST'])
+def add_comment_data():
+    data = request.get_json()
+
+    try:
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        # Assuming the incoming data has 'vendorData' and 'commentData' keys
+        vendor_data = data.get('vendorData')
+        comment_data = data.get('commentData')
+
+        if not vendor_data or not comment_data:
+            return jsonify({'error': 'Both vendorData and commentData are required.'}), 400
+
+        # Extract necessary fields from vendor_data and comment_data
+        product_code = vendor_data.get('ProductCode')
+        ship_code = vendor_data.get('ShipCode')
+        vendor_code = vendor_data.get('VendorCode')
+        comment_text = comment_data.get('text')
+        created_by = comment_data.get('created_by', 'Anonymous')
+        if not product_code or not ship_code or not vendor_code or not comment_text:
+            return jsonify({'error': 'Missing required fields in vendorData or commentData.'}), 400
+        
+        # check if the product, ship code and vendor code combination exists in the database
+        cursor.execute("""
+            SELECT 1 FROM [RApolloDWH].[dbo].[Product_Management]
+            WHERE ProductCode = ? AND ShipCode = ? AND VendorCode = ?
+        """, (product_code, ship_code, vendor_code))
+
+        if not cursor.fetchone():
+            cursor.execute("""
+                INSERT INTO [RApolloDWH].[dbo].[Product_Management] (ProductCode, ProductName, ShipCode, ShipName, VendorCode, VendorName, RegionCode, RegionName, quality_issue_notes, general_notes, summer_season_notes, winter_season_notes, Date)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (product_code, vendor_data.get('ProductName'), ship_code, vendor_data.get('ShipName'), vendor_code, vendor_data.get('VendorName'), vendor_data.get('RegionCode'), vendor_data.get('RegionName'), comment_data.get('qualityIssueComment'), comment_data.get('generalComment'), comment_data.get('summerSeasonComment'), comment_data.get('winterSeasonComment'), comment_data.get('timestamp')))
+        else:
+            cursor.execute("""
+                UPDATE [RApolloDWH].[dbo].[Product_Management]
+                SET quality_issue_notes = ?, general_notes = ?, summer_season_notes = ?, winter_season_notes = ?, Date = ?
+                WHERE ProductCode = ? AND ShipCode = ? AND VendorCode = ?
+            """, (comment_data.get('qualityIssueComment'), comment_data.get('generalComment'), comment_data.get('summerSeasonComment'), comment_data.get('winterSeasonComment'), comment_data.get('timestamp'), product_code, ship_code, vendor_code))
+        return jsonify({'message': 'Comment added successfully'}), 201
+
+    except Exception as e:
+        print("The exception while adding comment data is: ", str(e))
+        return jsonify({'error': str(e)}), 500
+
+@api_bp.route('/get-existing-comments', methods = ['GET'])
+def get_existing_comments():
+    product_code = request.args.get("productCode")
+    ship_code = request.args.get("shipCode")
+    vendor_code = request.args.get("vendorCode")
+
+    if not product_code or not ship_code or not vendor_code:
+        return jsonify({'error': 'Product Code, Ship Code and Vendor Code are required parameters.'}), 400
+
+    try:
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            SELECT quality_issue_notes, general_notes, summer_season_notes, winter_season_notes
+            FROM [RApolloDWH].[dbo].[Product_Management]
+            WHERE ProductCode = ? AND ShipCode = ? AND VendorCode = ?
+        """, (product_code, ship_code, vendor_code))
+
+        row = cursor.fetchone()
+
+        if row:
+            comments = {
+                'qualityIssueComment': row[0],
+                'generalComment': row[1],
+                'summerSeasonComment': row[2],
+                'winterSeasonComment': row[3]
+            }
+            return jsonify(comments), 200
+        else:
+            return jsonify({'message': 'No comments found for the given product, ship code and vendor code combination.'}), 404
+
+    except Exception as e:
+        print("The exception while fetching existing comments is: ", str(e))
+        return jsonify({'error': str(e)}), 500
